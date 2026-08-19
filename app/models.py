@@ -180,7 +180,13 @@ class TopUser(BaseModel):
     risk_score: float
     risk_tier: str
 
+class TopUserWithTimeline(TopUser):
+    timeline: List[TimelinePoint]
 
+
+class TopUsersTimelineResponse(BaseModel):
+    items: List[TopUserWithTimeline]
+    
 class StatsOverview(BaseModel):
     total_users: int
     total_user_days: int

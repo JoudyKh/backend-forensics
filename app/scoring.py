@@ -90,3 +90,27 @@ def models_agreeing(
         count += 1
 
     return count
+
+
+# في نهاية app/scoring.py
+
+def build_timeline_points(rows):
+    """يحوّل صفوف كويري timeline إلى قائمة TimelinePoint — مشتركة بين
+    راوت تايم لاين المستخدم الواحد وراوت أخطر 5 موظفين."""
+    from app.models import TimelinePoint  # استيراد محلي لتفادي أي دورة استيراد
+
+    points = []
+    for r in rows:
+        agree = models_agreeing(r["is_flagged"], r["nlp_score"])
+        points.append(
+            TimelinePoint(
+                day=r["day"],
+                behaviour_score=r["behaviour_score"],
+                nlp_score=r["nlp_score"],
+                risk_score=r["risk_score"],
+                is_flagged=r["is_flagged"],
+                models_agreeing=agree,
+                confidence=confidence_from_agreement(agree),
+            )
+        )
+    return points

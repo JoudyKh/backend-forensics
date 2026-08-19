@@ -7,8 +7,14 @@ routers/stats.py
 from fastapi import APIRouter, Query
 
 from app.db import query_file_all, query_file_one
-from app.models import Distribution, DistributionBin, StatsOverview
-from app.scoring import NLP_FLAG_THRESHOLD
+# from app.models import Distribution, DistributionBin, StatsOverview
+# from app.scoring import NLP_FLAG_THRESHOLD
+from app.db import query_file_all, query_file_one
+from app.models import (
+    Distribution, DistributionBin, StatsOverview,
+    TopUserWithTimeline, TopUsersTimelineResponse,
+)
+from app.scoring import NLP_FLAG_THRESHOLD, build_timeline_points
 
 router = APIRouter()
 
@@ -35,3 +41,19 @@ def distribution(bins: int = Query(20, ge=5, le=100)):
         for i in range(bins)
     ]
     return Distribution(bins=result, total=sum(b.count for b in result))
+
+@router.get("/top-risk-timeline", response_model=TopUsersTimelineResponse)
+def top_risk_timeline():
+    top = query_file_all("stats_top_users")  # نفس الكويري الموجودة (LIMIT 5)
+
+    items = []
+    for u in top:
+        rows = query_file_all(
+            "timeline",
+            {"user_id": u["user_id"], "from_date": None, "to_date": None},
+        )
+        items.append(
+            TopUserWithTimeline(**u, timeline=build_timeline_points(rows))
+        )
+
+    return TopUsersTimelineResponse(items=items)

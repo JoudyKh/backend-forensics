@@ -16,7 +16,7 @@ routers/users.py
 from datetime import date
 from functools import lru_cache
 from typing import Literal, Optional, Dict, List
-
+from app.scoring import build_timeline_points
 from fastapi import APIRouter, HTTPException, Query
 
 from app.db import (
@@ -204,32 +204,36 @@ def user_timeline(
         },
     )
 
-    points = []
+    # points = []
 
-    for r in rows:
-        agree = models_agreeing(
-            r["is_flagged"],
-            r["nlp_score"],
-        )
+    # for r in rows:
+    #     agree = models_agreeing(
+    #         r["is_flagged"],
+    #         r["nlp_score"],
+    #     )
 
-        points.append(
-            TimelinePoint(
-                day=r["day"],
-                behaviour_score=r["behaviour_score"],
-                nlp_score=r["nlp_score"],
-                risk_score=r["risk_score"],
-                is_flagged=r["is_flagged"],
-                models_agreeing=agree,
-                confidence=confidence_from_agreement(agree),
-            )
-        )
-
+    #     points.append(
+    #         TimelinePoint(
+    #             day=r["day"],
+    #             behaviour_score=r["behaviour_score"],
+    #             nlp_score=r["nlp_score"],
+    #             risk_score=r["risk_score"],
+    #             is_flagged=r["is_flagged"],
+    #             models_agreeing=agree,
+    #             confidence=confidence_from_agreement(agree),
+    #         )
+    #     )
+    points = build_timeline_points(rows)
+    # return Timeline(
+    #     user_id=user_id,
+    #     from_date=from_date,
+    #     to_date=to_date,
+    #     points=points,
+    #     total=len(points),
+    # )
     return Timeline(
-        user_id=user_id,
-        from_date=from_date,
-        to_date=to_date,
-        points=points,
-        total=len(points),
+        user_id=user_id, from_date=from_date, to_date=to_date,
+        points=points, total=len(points),
     )
 
 
