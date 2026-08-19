@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>عرض توضيحي — مساعد التحليل الجنائي</title>
+<style>
+  :root { --bg:#0f1520; --card:#1a2332; --line:#2a3650; --tx:#dbe4f0; --dim:#8fa0b8;
+          --hi:#ff5470; --med:#ffb020; --low:#3dd68c; --acc:#5b8def; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--tx); font-family:'Segoe UI',Tahoma,sans-serif; padding:18px; }
+  h1 { font-size:1.15rem; margin-bottom:4px; }
+  .sub { color:var(--dim); font-size:.8rem; margin-bottom:14px; }
+  .cards { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 16px; min-width:120px; }
+  .card b { display:block; font-size:1.3rem; }
+  .card span { color:var(--dim); font-size:.72rem; }
+  .cols { display:grid; grid-template-columns: 340px 1fr; gap:12px; align-items:start; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .panel h2 { font-size:.9rem; margin-bottom:8px; color:var(--dim); }
+  table { width:100%; border-collapse:collapse; font-size:.8rem; }
+  th { color:var(--dim); text-align:right; font-weight:normal; padding:4px 6px; border-bottom:1px solid var(--line); }
+  td { padding:5px 6px; border-bottom:1px solid var(--line); }
+  tr.row { cursor:pointer; } tr.row:hover { background:#223048; }
+  tr.sel { background:#26374f; }
+  .tier { padding:1px 8px; border-radius:99px; font-size:.7rem; font-weight:bold; }
+  .HIGH { background:#3d1622; color:var(--hi); } .MEDIUM { background:#3a2c10; color:var(--med); }
+  .LOW { background:#12301f; color:var(--low); }
+  #tl { width:100%; height:150px; display:block; margin-bottom:8px; }
+  .day-head { display:flex; gap:14px; align-items:baseline; margin:10px 0 6px; flex-wrap:wrap; }
+  .conf { font-weight:bold; }
+  .z { font-family:Consolas,monospace; }
+  .muted { color:var(--dim); font-size:.75rem; }
+  #dayPanel { display:none; }
+</style>
+</head>
+<body>
+<h1>🕵️ مساعد التحليل الجنائي الرقمي — عرض توضيحي حي</h1>
+<div class="sub">يقرأ مباشرة من <code>http://127.0.0.1:8000/api</code> — بيانات CERT r4.2 الحقيقية (ملف واحد HTML، ليس الفرونت النهائي)</div>
+
+<div class="cards" id="cards">جارٍ التحميل…</div>
+
+<div class="cols">
+  <div class="panel">
+    <h2>الأعلى خطورة (اضغطي على موظف)</h2>
+    <table id="users"><thead><tr><th>الموظف</th><th>القسم</th><th>الدرجة</th><th>الفئة</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div>
+    <div class="panel">
+      <h2 id="tlTitle">الخط الزمني — اختاري موظفاً</h2>
+      <canvas id="tl" width="820" height="150"></canvas>
+      <div class="muted">أزرق = الدرجة المدموجة · نقاط حمراء = أيام معلَّمة شذوذاً (اضغطي نقطة لتفاصيل اليوم)</div>
+    </div>
+    <div class="panel" id="dayPanel" style="margin-top:12px">
+      <div class="day-head">
+        <b id="dayTitle"></b><span id="dayScores" class="muted"></span><span id="dayConf" class="conf"></span>
+      </div>
+      <table id="feats"><thead><tr>
+        <th>السمة المنحرفة</th><th>قيمة اليوم</th><th>متوسطه الشخصي</th><th>z شخصي</th><th>z أقران</th><th>الانحراف عن</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000/api";
+let TL = [], CUR = null;
+
+const esc = s => (s ?? "—");
+const f2 = x => x == null ? "—" : (+x).toFixed(2);
+
+async function j(path) { const r = await fetch(API + path); if (!r.ok) throw new Error(r.status); return r.json(); }
+
+async function boot() {
+  const o = await j("/stats/overview");
+  document.getElementById("cards").innerHTML = `
+    <div class="card"><b>${o.total_users}</b><span>موظف</span></div>
+    <div class="card"><b>${o.total_user_days.toLocaleString()}</b><span>يوم-مستخدم</span></div>
+    <div class="card"><b>${o.flagged_days.toLocaleString()}</b><span>يوم معلَّم شذوذاً</span></div>
+    <div class="card"><b class="HIGH tier">${o.tier_counts.HIGH}</b><span>فئة HIGH</span></div>
+    <div class="card"><b>${o.period_start} ← ${o.period_end}</b><span>الفترة المغطاة</span></div>`;
+
+  const u = await j("/users?page_size=12");
+  const tb = document.querySelector("#users tbody");
+  tb.innerHTML = u.items.map(x => `
+    <tr class="row" data-id="${x.user_id}">
+      <td><b>${x.user_id}</b><br><span class="muted">${esc(x.employee_name)}</span></td>
+      <td class="muted">${esc(x.department)}</td>
+      <td class="z">${f2(x.max_risk_score)}</td>
+      <td><span class="tier ${x.risk_tier}">${x.risk_tier}</span></td>
+    </tr>`).join("");
+  tb.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => {
+    tb.querySelectorAll("tr").forEach(t => t.classList.remove("sel"));
+    tr.classList.add("sel");
+    loadTimeline(tr.dataset.id);
+  });
+  loadTimeline(u.items[0].user_id);
+  tb.querySelector("tr.row").classList.add("sel");
+}
+
+async function loadTimeline(uid) {
+  CUR = uid;
+  const t = await j(`/users/${uid}/timeline`);
+  TL = t.points;
+  document.getElementById("tlTitle").textContent = `الخط الزمني — ${uid} (${TL.length} يوم)`;
+  drawTL();
+  document.getElementById("dayPanel").style.display = "none";
+}
+
+function drawTL() {
+  const c = document.getElementById("tl"), ctx = c.getContext("2d");
+  const W = c.width = c.clientWidth, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  if (!TL.length) return;
+  const x = i => 8 + i * (W - 16) / Math.max(1, TL.length - 1);
+  const y = v => H - 14 - v * (H - 28);
+  ctx.strokeStyle = "#5b8def"; ctx.lineWidth = 1.4; ctx.beginPath();
+  TL.forEach((p, i) => i ? ctx.lineTo(x(i), y(p.risk_score)) : ctx.moveTo(x(i), y(p.risk_score)));
+  ctx.stroke();
+  TL.forEach((p, i) => {
+    if (p.is_flagged) {
+      ctx.fillStyle = "#ff5470"; ctx.beginPath();
+      ctx.arc(x(i), y(p.risk_score), 4, 0, 7); ctx.fill();
+    }
+  });
+  c.onclick = ev => {
+    const r = c.getBoundingClientRect(), px = ev.clientX - r.left;
+    let best = 0, bd = 1e9;
+    TL.forEach((p, i) => { const d = Math.abs(x(i) - px); if (d < bd) { bd = d; best = i; } });
+    loadDay(TL[best].day);
+  };
+}
+
+async function loadDay(day) {
+  const d = await j(`/users/${CUR}/days/${day}`);
+  document.getElementById("dayPanel").style.display = "block";
+  document.getElementById("dayTitle").textContent = `تفاصيل ${d.day}`;
+  document.getElementById("dayScores").textContent =
+    `سلوك ${f2(d.behaviour_score)} · نص ${f2(d.nlp_score)} · مدموجة ${f2(d.risk_score)} · المهيمن: ${d.dominant_model.model_name}`;
+  const conf = document.getElementById("dayConf");
+  conf.textContent = `الثقة: ${d.confidence} (${d.models_agreeing} نموذج متفق)`;
+  conf.className = "conf " + (d.confidence === "HIGH" ? "HIGH tier" : d.confidence === "MEDIUM" ? "MEDIUM tier" : "LOW tier");
+  document.querySelector("#feats tbody").innerHTML = d.deviated_features.length
+    ? d.deviated_features.map(f => `<tr>
+        <td><b>${f.feature}</b></td><td class="z">${f.day_value}</td>
+        <td class="z">${f2(f.personal_mean)} ±${f2(f.personal_std)}</td>
+        <td class="z">${esc(f.personal_z)}</td><td class="z">${esc(f.peer_z)}</td>
+        <td>${f.deviation_from === "both" ? "شخصي + أقران" : f.deviation_from === "personal" ? "شخصي" : "أقران"}</td>
+      </tr>`).join("")
+    : `<tr><td colspan="6" class="muted">لا سمات منحرفة فوق العتبة في هذا اليوم</td></tr>`;
+}
+
+boot().catch(e => document.getElementById("cards").textContent = "تعذر الاتصال بالـ API: " + e);
+</script>
+</body>
+</html>

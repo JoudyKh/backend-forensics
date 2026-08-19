@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.Python
+
+# البيئات الافتراضية
+venv/
+.venv/
+env/
+
+# الأسرار — لا تُرفع أبداً
+.env
+*.env
+!.env.example
+
+# Jupyter
+.ipynb_checkpoints/
+
+# المحررات والأدوات المحلية
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# ويندوز
+Thumbs.db
+desktop.ini
+
+# بيانات ضخمة / أدلة — لا تُرفع على GitHub
+*.parquet
+data/
+evidence/
+uploads/
+
+# نسخ قاعدة البيانات (pg_dump) — ضخمة وتحوي بيانات؛ تُنقل يدوياً لا عبر git
+version1.sql
+*.dump
+*.backup
